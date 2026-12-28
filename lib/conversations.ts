@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  blockers, lastMessageSenders, priorities, stages, statuses,
+  blockers, lastMessageSenders, lostReasonDetailMaxLength, lostReasons, priorities, stages, statuses,
   type Conversation, type ConversationStatus, type LastMessageSender,
 } from "@/db/schema";
 import { getDb } from "@/db";
@@ -23,9 +23,30 @@ export const ingestSchema = z.object({
   analyzed_at: isoDateTime,
 }).strict();
 
-export const statusSchema = z.object({ status: z.enum(statuses) }).strict();
+export const statusSchema = z.object({
+  status: z.enum(statuses),
+  lost_reason: z.enum(lostReasons).optional(),
+  lost_reason_detail: z.string().trim().max(lostReasonDetailMaxLength, {
+    message: `Keterangan alasan maksimal ${lostReasonDetailMaxLength} karakter.`,
+  }).optional(),
+}).strict().superRefine((payload, ctx) => {
+  if (payload.status === "closed" && !payload.lost_reason) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lost_reason"], message: "Pilih alasan Lost." });
+  } else if (payload.status !== "closed" && payload.lost_reason !== undefined) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lost_reason"], message: "Alasan hanya berlaku untuk status Lost." });
+  }
+
+  if (payload.status === "closed" && payload.lost_reason === "other_reasons") {
+    if (!payload.lost_reason_detail) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lost_reason_detail"], message: "Isi keterangan untuk Other Reasons." });
+    }
+  } else if (payload.lost_reason_detail !== undefined) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lost_reason_detail"], message: "Keterangan hanya berlaku untuk Other Reasons." });
+  }
+});
 export type IngestPayload = z.infer<typeof ingestSchema>;
-export type StatusUpdate = Pick<Conversation, "id" | "conversation_id" | "conversation_url" | "contact_name" | "contact_phone" | "status"> & {
+export type StatusChange = z.infer<typeof statusSchema>;
+export type StatusUpdate = Pick<Conversation, "id" | "conversation_id" | "conversation_url" | "contact_name" | "contact_phone" | "status" | "lost_reason" | "lost_reason_detail"> & {
   previous_status: ConversationStatus;
 };
 
@@ -39,7 +60,7 @@ export async function listConversations(): Promise<Conversation[]> {
   const rows = await sql<Conversation[]>`
     SELECT id, conversation_id, conversation_url, contact_name, contact_phone, created_at::text,
            last_message_at::text, last_message_sender, summary, stage, blocker,
-           priority, next_action, status, analyzed_at::text
+           priority, next_action, status, lost_reason, lost_reason_detail, analyzed_at::text
     FROM conversations
     ORDER BY CASE priority
       WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4
@@ -82,17 +103,20 @@ export async function upsertConversation(payload: IngestPayload) {
   return rows[0]?.inserted ? "created" : "updated";
 }
 
-export async function updateConversationStatus(id: string, status: ConversationStatus) {
+export async function updateConversationStatus(id: string, { status, lost_reason, lost_reason_detail }: StatusChange) {
   const sql = getDb();
   const rows = await sql<StatusUpdate[]>`
     WITH previous AS (
       SELECT id, status FROM conversations WHERE id = ${id} FOR UPDATE
     )
-    UPDATE conversations AS c SET status = ${status}
+    UPDATE conversations AS c SET
+      status = ${status},
+      lost_reason = CASE WHEN c.status = ${status} THEN c.lost_reason ELSE ${lost_reason ?? null} END,
+      lost_reason_detail = CASE WHEN c.status = ${status} THEN c.lost_reason_detail ELSE ${lost_reason_detail ?? null} END
     FROM previous
     WHERE c.id = previous.id
     RETURNING c.id, c.conversation_id, c.conversation_url, c.contact_name,
-              c.contact_phone, previous.status AS previous_status, c.status
+              c.contact_phone, previous.status AS previous_status, c.status, c.lost_reason, c.lost_reason_detail
   `;
   return rows[0] ?? null;
 }

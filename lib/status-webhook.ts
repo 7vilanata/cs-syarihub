@@ -23,6 +23,10 @@ export async function sendStatusWebhook(update: StatusUpdate): Promise<WebhookRe
         previous_status_label: statusLabels[update.previous_status],
         status: update.status,
         status_label: statusLabels[update.status],
+        ...(update.status === "closed" && {
+          lost_reason: update.lost_reason,
+          lost_reason_detail: update.lost_reason_detail,
+        }),
       }),
       signal: AbortSignal.timeout(5000),
     });

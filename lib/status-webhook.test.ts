@@ -6,6 +6,7 @@ const update: StatusUpdate = {
   id: "lead-1", conversation_id: "SYR-1001", conversation_url: "https://example.com/chat/1",
   contact_name: "Aisyah", contact_phone: "+628123456789",
   previous_status: "pending", status: "converted",
+  lost_reason: null, lost_reason_detail: null,
 };
 
 describe("webhook perubahan status", () => {
@@ -36,5 +37,19 @@ describe("webhook perubahan status", () => {
     vi.stubGlobal("fetch", fetchMock);
     expect(await sendStatusWebhook(update)).toBe("not_configured");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("menyertakan kategori dan keterangan pada perubahan ke Lost", async () => {
+    vi.stubEnv("N8N_STATUS_WEBHOOK_URL", "https://n8n.example.com/webhook/status");
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await sendStatusWebhook({
+      ...update, status: "closed", lost_reason: "other_reasons", lost_reason_detail: "Jadwal bentrok",
+    })).toBe("sent");
+    const options = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(options.body as string)).toMatchObject({
+      status: "closed", status_label: "Lost", lost_reason: "other_reasons", lost_reason_detail: "Jadwal bentrok",
+    });
   });
 });

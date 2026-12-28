@@ -5,14 +5,16 @@ import { format } from "date-fns";
 import { id } from "date-fns/locale";
 import { ArrowUpRight, CheckCircle2, CircleX, ChevronLeft, ChevronRight, CircleDashed, FilterX, LogOut, MessageCircleMore, Phone, Search, Sparkles, UserX, UsersRound } from "lucide-react";
 import { toast } from "sonner";
-import type { Conversation, ConversationStatus, LastMessageSender, Priority } from "@/db/schema";
+import { lostReasonDetailMaxLength, lostReasons, type Conversation, type ConversationStatus, type LastMessageSender, type LostReason, type Priority } from "@/db/schema";
+import type { StatusChange, StatusUpdate } from "@/lib/conversations";
 import { calculateConversionRate, isWithinDateRange } from "@/lib/metrics";
-import { statusLabels } from "@/lib/status-labels";
+import { lostReasonLabels, statusLabels } from "@/lib/status-labels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Toaster } from "@/components/ui/sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 const labels = {
   status: statusLabels,
@@ -52,10 +54,16 @@ function Badge({ children, className = "" }: { children: React.ReactNode; classN
 function dateLabel(value: string) { return format(new Date(value), "d MMM yyyy, HH.mm", { locale: id }); }
 
 function StatusSelect({ conversation, onChange, disabled }: { conversation: Conversation; onChange: (status: ConversationStatus) => void; disabled: boolean }) {
-  return <Select value={conversation.status} onValueChange={(value) => onChange(value as ConversationStatus)} disabled={disabled}>
-    <SelectTrigger aria-label={`Status ${conversation.contact_name ?? conversation.conversation_id}`} className="h-9 min-w-[150px] bg-white"><SelectValue /></SelectTrigger>
-    <SelectContent>{Object.entries(labels.status).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-  </Select>;
+  return <>
+    <Select value={conversation.status} onValueChange={(value) => onChange(value as ConversationStatus)} disabled={disabled}>
+      <SelectTrigger aria-label={`Status ${conversation.contact_name ?? conversation.conversation_id}`} className="h-9 min-w-[150px] bg-white"><SelectValue /></SelectTrigger>
+      <SelectContent>{Object.entries(labels.status).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+    </Select>
+    {conversation.status === "closed" && conversation.lost_reason && <div className="mt-2 text-xs text-slate-600">
+      <p className="font-semibold">{lostReasonLabels[conversation.lost_reason]}</p>
+      {conversation.lost_reason_detail && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{conversation.lost_reason_detail}</p>}
+    </div>}
+  </>;
 }
 
 function MetricCard({ label, value, definition, tone = "default", icon, active, onClick }: { label: string; value: string | number; definition: string; tone?: "default" | "green"; icon: React.ReactNode; active: boolean; onClick: () => void }) {
@@ -76,6 +84,8 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
   const [activeMetric, setActiveMetric] = useState<MetricFilter>("active");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{ conversation: Conversation; status: ConversationStatus } | null>(null);
+  const [lostReason, setLostReason] = useState<LostReason>();
+  const [lostReasonDetail, setLostReasonDetail] = useState("");
   const listRef = useRef<HTMLElement>(null);
 
   const dateFiltered = useMemo(() => conversations.filter((item) => isWithinDateRange(item.created_at, from, to)), [conversations, from, to]);
@@ -117,25 +127,41 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  async function persistStatus(conversation: Conversation, nextStatus: ConversationStatus) {
-    if (conversation.status === nextStatus) return;
+  async function persistStatus(conversation: Conversation, change: StatusChange) {
     setSavingId(conversation.id);
     try {
-      const response = await fetch(`/api/conversations/${conversation.id}/status`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: nextStatus }) });
-      const body = await response.json() as { error?: string; webhook?: "sent" | "not_configured" | "failed" | null };
-      if (!response.ok) throw new Error(body.error ?? "Gagal menyimpan status.");
-      setConversations((current) => current.map((item) => item.id === conversation.id ? { ...item, status: nextStatus } : item));
+      const response = await fetch(`/api/conversations/${conversation.id}/status`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change),
+      });
+      const body = await response.json() as
+        | { success: true; conversation: StatusUpdate; webhook: "sent" | "not_configured" | "failed" | null }
+        | { success: false; error: string };
+      if (!response.ok || !body.success) throw new Error(body.success ? "Gagal menyimpan status." : body.error);
+      const { status, lost_reason, lost_reason_detail } = body.conversation;
+      setConversations((current) => current.map((item) => item.id === conversation.id ? { ...item, status, lost_reason, lost_reason_detail } : item));
+      setConfirmation(null);
       if (body.webhook === "failed") toast.warning("Status tersimpan, tetapi webhook n8n gagal dikirim.");
       else if (body.webhook === "not_configured") toast.warning("Status tersimpan, tetapi URL webhook n8n belum diatur.");
       else toast.success(`Status ${conversation.contact_name ?? conversation.conversation_id} diperbarui.`);
     } catch (error) { toast.error(error instanceof Error ? error.message : "Status gagal disimpan."); }
-    finally { setSavingId(null); setConfirmation(null); }
+    finally { setSavingId(null); }
   }
 
   function requestStatus(conversation: Conversation, nextStatus: ConversationStatus) {
-    if (nextStatus === "converted" || nextStatus === "closed" || nextStatus === "not_a_lead") setConfirmation({ conversation, status: nextStatus });
-    else void persistStatus(conversation, nextStatus);
+    if (savingId || conversation.status === nextStatus) return;
+    if (nextStatus === "converted" || nextStatus === "closed" || nextStatus === "not_a_lead") {
+      setLostReason(undefined);
+      setLostReasonDetail("");
+      setConfirmation({ conversation, status: nextStatus });
+    } else {
+      void persistStatus(conversation, { status: nextStatus });
+    }
   }
+
+  const isLostConfirmation = confirmation?.status === "closed";
+  const canConfirm = !savingId && (!isLostConfirmation || Boolean(lostReason && (
+    lostReason !== "other_reasons" || lostReasonDetail.trim()
+  )));
 
   return <div className="min-h-screen bg-[#f4f7f7] text-slate-900">
     <header className="border-b border-slate-200 bg-[#0d4744] text-white"><div className="mx-auto flex max-w-[1600px] items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
@@ -157,7 +183,47 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
       </section>
     </main>
 
-    <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open && !savingId) setConfirmation(null); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Ubah status menjadi {confirmation ? labels.status[confirmation.status] : ""}?</AlertDialogTitle><AlertDialogDescription>{confirmation?.status === "converted" ? "Pastikan pembayaran sudah diterima dan terverifikasi." : confirmation?.status === "not_a_lead" ? "Pastikan conversation ini memang bukan calon user yang relevan." : "Conversation akan dianggap selesai tanpa conversion."} Tindakan ini tetap dapat diubah kembali secara manual.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={Boolean(savingId)}>Batal</AlertDialogCancel><AlertDialogAction disabled={Boolean(savingId)} onClick={(event) => { event.preventDefault(); if (confirmation) void persistStatus(confirmation.conversation, confirmation.status); }}>{savingId ? "Menyimpan…" : "Ya, ubah status"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog><Toaster richColors position="top-right" />
+    <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open && !savingId) setConfirmation(null); }}>
+      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Ubah status menjadi {confirmation ? labels.status[confirmation.status] : ""}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {isLostConfirmation ? "Pilih alasan conversation ini tidak berlanjut menjadi Deal." :
+              confirmation?.status === "converted" ? "Pastikan pembayaran sudah diterima dan terverifikasi." :
+              "Pastikan conversation ini memang bukan calon user yang relevan."}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <form className="grid gap-4" onSubmit={(event) => {
+          event.preventDefault();
+          if (!confirmation || !canConfirm) return;
+          const change: StatusChange = { status: confirmation.status };
+          if (isLostConfirmation) {
+            change.lost_reason = lostReason;
+            if (lostReason === "other_reasons") change.lost_reason_detail = lostReasonDetail.trim();
+          }
+          void persistStatus(confirmation.conversation, change);
+        }}>
+          {isLostConfirmation && <>
+            <fieldset disabled={Boolean(savingId)} className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+              <legend className="sr-only">Alasan Lost</legend>
+              {lostReasons.map((reason) => <label key={reason} className="flex cursor-pointer items-center gap-3 px-4 py-3 text-sm first-of-type:rounded-t-lg last-of-type:rounded-b-lg hover:bg-slate-50 has-checked:bg-teal-50 has-checked:font-semibold">
+                <input type="radio" name="lost_reason" value={reason} required checked={lostReason === reason} onChange={() => setLostReason(reason)} className="size-4 accent-teal-700" />
+                {lostReasonLabels[reason]}
+              </label>)}
+            </fieldset>
+            {lostReason === "other_reasons" && <label className="grid gap-2 text-sm font-medium">
+              Keterangan alasan (wajib)
+              <Textarea value={lostReasonDetail} onChange={(event) => setLostReasonDetail(event.target.value)} required maxLength={lostReasonDetailMaxLength} disabled={Boolean(savingId)} />
+            </label>}
+          </>}
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button" disabled={Boolean(savingId)}>Batal</AlertDialogCancel>
+            <Button type="submit" disabled={!canConfirm}>{savingId ? "Menyimpan…" : "Ya, ubah status"}</Button>
+          </AlertDialogFooter>
+        </form>
+      </AlertDialogContent>
+    </AlertDialog>
+    <Toaster richColors position="top-right" />
   </div>;
 }
 

@@ -24,7 +24,8 @@ try {
     for (const row of rows) {
       await tx`INSERT INTO conversations (conversation_id, conversation_url, contact_name, contact_phone, created_at, last_message_at, last_message_sender, summary, stage, blocker, priority, next_action, status, analyzed_at)
         VALUES (${row[0]}, ${row[1]}, ${row[2]}, ${row[3]}, ${row[4]}, ${row[5]}, ${row[6]}, ${row[7]}, ${row[8]}, ${row[9]}, ${row[10]}, ${row[11]}, ${row[12]}, ${row[13]})
-        ON CONFLICT (conversation_id) DO UPDATE SET conversation_url = EXCLUDED.conversation_url, contact_name = EXCLUDED.contact_name, contact_phone = EXCLUDED.contact_phone, created_at = LEAST(conversations.created_at, EXCLUDED.created_at), last_message_at = EXCLUDED.last_message_at, last_message_sender = EXCLUDED.last_message_sender, summary = EXCLUDED.summary, stage = EXCLUDED.stage, blocker = EXCLUDED.blocker, priority = EXCLUDED.priority, next_action = EXCLUDED.next_action, status = EXCLUDED.status, analyzed_at = EXCLUDED.analyzed_at`;
+        ON CONFLICT (conversation_id) DO UPDATE SET conversation_url = EXCLUDED.conversation_url, contact_name = EXCLUDED.contact_name, contact_phone = EXCLUDED.contact_phone, created_at = LEAST(conversations.created_at, EXCLUDED.created_at), last_message_at = EXCLUDED.last_message_at, last_message_sender = EXCLUDED.last_message_sender, summary = EXCLUDED.summary, stage = EXCLUDED.stage, blocker = EXCLUDED.blocker, priority = EXCLUDED.priority, next_action = EXCLUDED.next_action, status = EXCLUDED.status, analyzed_at = EXCLUDED.analyzed_at,
+          lost_reason = EXCLUDED.lost_reason, lost_reason_detail = EXCLUDED.lost_reason_detail`;
     }
   });
   console.log(`Seeded ${rows.length} synthetic conversations.`);

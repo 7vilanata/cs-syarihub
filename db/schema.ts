@@ -6,12 +6,15 @@ export const blockers = [
 ] as const;
 export const priorities = ["urgent", "high", "medium", "low"] as const;
 export const statuses = ["pending", "actioned", "converted", "closed", "not_a_lead"] as const;
+export const lostReasons = ["no_initial_response", "no_further_response", "price_objection", "other_reasons"] as const;
+export const lostReasonDetailMaxLength = 1000;
 
 export type LastMessageSender = (typeof lastMessageSenders)[number];
 export type Stage = (typeof stages)[number];
 export type Blocker = (typeof blockers)[number];
 export type Priority = (typeof priorities)[number];
 export type ConversationStatus = (typeof statuses)[number];
+export type LostReason = (typeof lostReasons)[number];
 
 export type Conversation = {
   id: string;
@@ -28,5 +31,7 @@ export type Conversation = {
   priority: Priority;
   next_action: string;
   status: ConversationStatus;
+  lost_reason: LostReason | null;
+  lost_reason_detail: string | null;
   analyzed_at: string;
 };

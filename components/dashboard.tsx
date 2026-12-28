@@ -3,12 +3,13 @@
 import { useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
-import { ArrowUpRight, ChevronLeft, ChevronRight, FilterX, LogOut, MessageCircleMore, Phone, Search } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Download, FilterX, LogOut, MessageCircleMore, Phone, Search } from "lucide-react";
 import { toast } from "sonner";
 import { activeStatuses, lostReasonDetailMaxLength, lostReasons, type Conversation, type ConversationStatus, type LastMessageSender, type LostReason, type Priority } from "@/db/schema";
 import type { StatusChange, StatusUpdate } from "@/lib/conversations";
+import { buildConversationCsv } from "@/lib/conversation-csv";
+import { conversationLabels as labels } from "@/lib/conversation-labels";
 import { calculateConversionRate, isWithinDateRange } from "@/lib/metrics";
-import { lostReasonLabels, statusLabels } from "@/lib/status-labels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,14 +17,6 @@ import { Toaster } from "@/components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-
-const labels = {
-  status: statusLabels,
-  priority: { urgent: "Urgent", high: "High", medium: "Medium", low: "Low" },
-  stage: { new: "Baru", interested: "Tertarik", considering: "Mempertimbangkan", ready_to_pay: "Siap bayar" },
-  sender: { customer: "Customer", cs: "CS", system: "Sistem" },
-  blocker: { none: "Tidak ada", price: "Harga", schedule: "Jadwal", payment_method: "Metode bayar", needs_more_information: "Butuh info", needs_approval: "Butuh persetujuan", trust: "Kepercayaan", unresponsive: "Tidak merespons", other: "Lainnya" },
-} as const;
 
 type MetricFilter = ConversationStatus | "active" | "all" | "conversion_rate";
 
@@ -86,7 +79,7 @@ function StatusSelect({ conversation, onChange, disabled }: { conversation: Conv
       </SelectContent>
     </Select>
     {conversation.status === "closed" && conversation.lost_reason && <div className="mt-2 text-xs text-slate-600">
-      <p className="font-semibold">{lostReasonLabels[conversation.lost_reason]}</p>
+      <p className="font-semibold">{labels.lostReason[conversation.lost_reason]}</p>
       {conversation.lost_reason_detail && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{conversation.lost_reason_detail}</p>}
     </div>}
   </>;
@@ -154,6 +147,18 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
   const paginated = filtered.slice(pageStart, pageStart + pageSize);
   const activeFilters = Number(status !== "active") + [priority, stage, sender].filter((value) => value !== "all").length + Number(Boolean(from)) + Number(Boolean(to));
   const clearFilters = () => { setSearch(""); setStatus("active"); setPriority("all"); setStage("all"); setSender("all"); setFrom(""); setTo(""); setPage(1); setActiveMetric("active"); };
+
+  function downloadCsv() {
+    const file = new Blob(["\uFEFF", buildConversationCsv(filtered)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `percakapan-${format(new Date(), "yyyy-MM-dd")}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   function applyMetricFilter(nextStatus: ConversationStatus | "active" | "all", metric: MetricFilter = nextStatus) {
     setSearch("");
@@ -235,12 +240,17 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
 
       <section ref={listRef} aria-labelledby="conversation-heading" className="mt-4 scroll-mt-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="grid gap-2.5 border-b border-slate-200 p-3 sm:px-4 sm:py-3.5">
-          <div className="flex min-h-8 items-center justify-between gap-2">
+          <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
               <h2 id="conversation-heading" className="text-base font-bold">Percakapan</h2>
               <p className="text-xs font-medium text-slate-500 tabular-nums" aria-live="polite">{filtered.length} dari {conversations.length} percakapan</p>
             </div>
-            {(activeFilters > 0 || search) && <Button variant="ghost" size="sm" onClick={clearFilters} className="shrink-0 text-slate-600"><FilterX className="size-4" />Reset filter</Button>}
+            <div className="ml-auto flex items-center gap-1.5">
+              {(activeFilters > 0 || search) && <Button type="button" variant="ghost" size="sm" onClick={clearFilters} className="text-slate-600"><FilterX aria-hidden="true" className="size-4" />Reset filter</Button>}
+              <Button type="button" variant="outline" size="sm" onClick={downloadCsv} className="border-slate-200 bg-white text-slate-700 shadow-none">
+                <Download aria-hidden="true" className="size-4" />Download CSV
+              </Button>
+            </div>
           </div>
           <div className="grid gap-2 xl:grid-cols-2">
             <div className="relative min-w-0">
@@ -294,7 +304,7 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
               <legend className="sr-only">Alasan Lost</legend>
               {lostReasons.map((reason) => <label key={reason} className="flex cursor-pointer items-center gap-3 px-4 py-3 text-sm first-of-type:rounded-t-lg last-of-type:rounded-b-lg hover:bg-slate-50 has-checked:bg-teal-50 has-checked:font-semibold">
                 <input type="radio" name="lost_reason" value={reason} required checked={lostReason === reason} onChange={() => setLostReason(reason)} className="size-4 accent-teal-700" />
-                {lostReasonLabels[reason]}
+                {labels.lostReason[reason]}
               </label>)}
             </fieldset>
             {lostReason === "other_reasons" && <label className="grid gap-2 text-sm font-medium">

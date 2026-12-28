@@ -39,6 +39,21 @@ describe("webhook perubahan status", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["postponed", "Postponed"],
+    ["pending_payment", "Pending Payment"],
+  ] as const)("mengirim kode dan label status %s", async (status, label) => {
+    vi.stubEnv("N8N_STATUS_WEBHOOK_URL", "https://n8n.example.com/webhook/status");
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await sendStatusWebhook({ ...update, previous_status: "actioned", status })).toBe("sent");
+    const options = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(options.body as string)).toMatchObject({
+      previous_status: "actioned", previous_status_label: "In Progress", status, status_label: label,
+    });
+  });
+
   it("menyertakan kategori dan keterangan pada perubahan ke Lost", async () => {
     vi.stubEnv("N8N_STATUS_WEBHOOK_URL", "https://n8n.example.com/webhook/status");
     const fetchMock = vi.fn().mockResolvedValue({ ok: true });

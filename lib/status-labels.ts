@@ -2,7 +2,9 @@ import type { ConversationStatus, LostReason } from "@/db/schema";
 
 export const statusLabels: Record<ConversationStatus, string> = {
   pending: "Pending",
-  actioned: "Ditindaklanjuti",
+  actioned: "In Progress",
+  postponed: "Postponed",
+  pending_payment: "Pending Payment",
   converted: "Deal",
   closed: "Lost",
   not_a_lead: "Not a Lead",

@@ -5,7 +5,8 @@ export const blockers = [
   "needs_approval", "trust", "unresponsive", "other",
 ] as const;
 export const priorities = ["urgent", "high", "medium", "low"] as const;
-export const statuses = ["pending", "actioned", "converted", "closed", "not_a_lead"] as const;
+export const activeStatuses = ["pending", "actioned", "postponed", "pending_payment"] as const;
+export const statuses = [...activeStatuses, "converted", "closed", "not_a_lead"] as const;
 export const lostReasons = ["no_initial_response", "no_further_response", "price_objection", "other_reasons"] as const;
 export const lostReasonDetailMaxLength = 1000;
 

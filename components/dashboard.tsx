@@ -3,9 +3,9 @@
 import { useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
-import { ArrowUpRight, CheckCircle2, CircleX, ChevronLeft, ChevronRight, CircleDashed, FilterX, LogOut, MessageCircleMore, Phone, Search, Sparkles, UserX, UsersRound } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, CircleX, ChevronLeft, ChevronRight, CircleDashed, FilterX, LogOut, MessageCircleMore, PauseCircle, Phone, Search, Sparkles, UserX, UsersRound, Wallet } from "lucide-react";
 import { toast } from "sonner";
-import { lostReasonDetailMaxLength, lostReasons, type Conversation, type ConversationStatus, type LastMessageSender, type LostReason, type Priority } from "@/db/schema";
+import { activeStatuses, lostReasonDetailMaxLength, lostReasons, statuses, type Conversation, type ConversationStatus, type LastMessageSender, type LostReason, type Priority } from "@/db/schema";
 import type { StatusChange, StatusUpdate } from "@/lib/conversations";
 import { calculateConversionRate, isWithinDateRange } from "@/lib/metrics";
 import { lostReasonLabels, statusLabels } from "@/lib/status-labels";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Toaster } from "@/components/ui/sonner";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 const labels = {
@@ -43,8 +43,19 @@ const senderClass: Record<LastMessageSender, string> = {
 
 const statusClass: Record<ConversationStatus, string> = {
   pending: "bg-blue-50 text-blue-700", actioned: "bg-violet-50 text-violet-700",
+  postponed: "bg-orange-50 text-orange-800", pending_payment: "bg-cyan-50 text-cyan-800",
   converted: "bg-emerald-50 text-emerald-700", closed: "bg-slate-100 text-slate-600",
   not_a_lead: "bg-rose-50 text-rose-700",
+};
+
+const statusMetrics = {
+  pending: { icon: CircleDashed, definition: "Conversation yang menunggu tindak lanjut CS, termasuk balasan baru dari customer." },
+  actioned: { icon: CheckCircle2, definition: "Conversation sedang ditindaklanjuti oleh CS." },
+  postponed: { icon: PauseCircle, definition: "Tindak lanjut conversation ditunda untuk sementara." },
+  pending_payment: { icon: Wallet, definition: "Conversation menunggu pembayaran atau verifikasi pembayaran." },
+  converted: { icon: Sparkles, definition: "Customer sudah membayar dan pembayarannya telah terverifikasi." },
+  closed: { icon: CircleX, definition: "Conversation selesai tanpa berhasil menjadi Deal." },
+  not_a_lead: { icon: UserX, definition: "Conversation yang bukan calon customer yang relevan." },
 };
 
 function Badge({ children, className = "" }: { children: React.ReactNode; className?: string }) {
@@ -57,7 +68,20 @@ function StatusSelect({ conversation, onChange, disabled }: { conversation: Conv
   return <>
     <Select value={conversation.status} onValueChange={(value) => onChange(value as ConversationStatus)} disabled={disabled}>
       <SelectTrigger aria-label={`Status ${conversation.contact_name ?? conversation.conversation_id}`} className="h-9 min-w-[150px] bg-white"><SelectValue /></SelectTrigger>
-      <SelectContent>{Object.entries(labels.status).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+      <SelectContent>
+        <SelectGroup>
+          <SelectLabel>Active</SelectLabel>
+          {activeStatuses.map((status) => <SelectItem key={status} value={status}>{labels.status[status]}</SelectItem>)}
+        </SelectGroup>
+        <SelectSeparator />
+        <SelectGroup>
+          <SelectLabel>Won</SelectLabel>
+          <SelectItem value="converted">{labels.status.converted}</SelectItem>
+        </SelectGroup>
+        <SelectSeparator />
+        <SelectItem value="closed">{labels.status.closed}</SelectItem>
+        <SelectItem value="not_a_lead">{labels.status.not_a_lead}</SelectItem>
+      </SelectContent>
     </Select>
     {conversation.status === "closed" && conversation.lost_reason && <div className="mt-2 text-xs text-slate-600">
       <p className="font-semibold">{lostReasonLabels[conversation.lost_reason]}</p>
@@ -67,8 +91,8 @@ function StatusSelect({ conversation, onChange, disabled }: { conversation: Conv
 }
 
 function MetricCard({ label, value, definition, tone = "default", icon, active, onClick }: { label: string; value: string | number; definition: string; tone?: "default" | "green"; icon: React.ReactNode; active: boolean; onClick: () => void }) {
-  return <button type="button" aria-pressed={active} onClick={onClick} className={`flex cursor-pointer flex-col rounded-2xl border p-5 text-left shadow-[0_1px_2px_rgb(15_23_42/4%)] transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${tone === "green" ? "border-teal-700 bg-teal-700 text-white" : "border-slate-200 bg-white"} ${active ? "ring-2 ring-teal-500 ring-offset-2" : ""}`}>
-    <div className="flex w-full items-start justify-between gap-3"><p className={`text-sm font-semibold ${tone === "green" ? "text-teal-50" : "text-slate-500"}`}>{label}</p><span className={tone === "green" ? "text-teal-100" : "text-teal-700"}>{icon}</span></div>
+  return <button type="button" aria-pressed={active} onClick={onClick} className={`flex cursor-pointer flex-col rounded-2xl border p-4 text-left shadow-[0_1px_2px_rgb(15_23_42/4%)] transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${tone === "green" ? "border-teal-700 bg-teal-700 text-white" : "border-slate-200 bg-white"} ${active ? "ring-2 ring-teal-500 ring-offset-2" : ""}`}>
+    <div className="flex w-full items-start justify-between gap-2"><p className={`text-sm font-semibold ${tone === "green" ? "text-teal-50" : "text-slate-500"}`}>{label}</p><span className={tone === "green" ? "text-teal-100" : "text-teal-700"}>{icon}</span></div>
     <p className="mt-3 text-3xl font-black tracking-tight">{value}</p>
     <p className={`mt-2 text-xs leading-5 ${tone === "green" ? "text-teal-50" : "text-slate-600"}`}>{definition}</p>
   </button>;
@@ -91,16 +115,21 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
   const dateFiltered = useMemo(() => conversations.filter((item) => isWithinDateRange(item.created_at, from, to)), [conversations, from, to]);
 
   const metrics = useMemo(() => {
-    const count = (wanted: ConversationStatus) => dateFiltered.filter((item) => item.status === wanted).length;
-    const converted = count("converted"); const closed = count("closed"); const notALead = count("not_a_lead");
-    return { total: dateFiltered.length, pending: count("pending"), actioned: count("actioned"), converted, closed, notALead, rate: calculateConversionRate({ converted, closed, notALead }) };
+    const counts = new Map<ConversationStatus, number>();
+    for (const { status } of dateFiltered) counts.set(status, (counts.get(status) ?? 0) + 1);
+    const rate = calculateConversionRate({
+      converted: counts.get("converted") ?? 0,
+      closed: counts.get("closed") ?? 0,
+      notALead: counts.get("not_a_lead") ?? 0,
+    });
+    return { counts, rate };
   }, [dateFiltered]);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return dateFiltered.filter((item) => {
       return (!term || item.conversation_id.toLowerCase().includes(term) || item.contact_name?.toLowerCase().includes(term) || item.contact_phone?.toLowerCase().includes(term)) &&
-        (status === "all" || (status === "active" ? item.status === "pending" || item.status === "actioned" : item.status === status)) && (priority === "all" || item.priority === priority) &&
+        (status === "all" || (status === "active" ? activeStatuses.some((activeStatus) => item.status === activeStatus) : item.status === status)) && (priority === "all" || item.priority === priority) &&
         (stage === "all" || item.stage === stage) && (sender === "all" || item.last_message_sender === sender);
     }).sort((a, b) =>
       Number(b.last_message_sender === "customer") - Number(a.last_message_sender === "customer") ||
@@ -170,8 +199,13 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
     </div></header>
 
     <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      <section aria-label="Ringkasan performa" className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-7">
-        <MetricCard label="Total" definition="Semua conversation pada rentang tanggal yang dipilih, termasuk seluruh status." value={metrics.total} active={activeMetric === "active"} onClick={() => applyMetricFilter("active")} icon={<UsersRound className="size-5" />} /><MetricCard label="Pending" definition="Conversation yang menunggu tindak lanjut CS, termasuk balasan baru dari customer." value={metrics.pending} active={activeMetric === "pending"} onClick={() => applyMetricFilter("pending")} icon={<CircleDashed className="size-5" />} /><MetricCard label="Ditindaklanjuti" definition="Sudah ditindaklanjuti CS dan masih dalam proses, belum Deal atau Lost." value={metrics.actioned} active={activeMetric === "actioned"} onClick={() => applyMetricFilter("actioned")} icon={<CheckCircle2 className="size-5" />} /><MetricCard label="Deal" definition="Customer sudah membayar dan pembayarannya telah terverifikasi." value={metrics.converted} active={activeMetric === "converted"} onClick={() => applyMetricFilter("converted")} icon={<Sparkles className="size-5" />} /><MetricCard label="Lost" definition="Conversation selesai tanpa berhasil menjadi Deal." value={metrics.closed} active={activeMetric === "closed"} onClick={() => applyMetricFilter("closed")} icon={<CircleX className="size-5" />} /><MetricCard label="Not a Lead" definition="Conversation yang bukan calon customer yang relevan." value={metrics.notALead} active={activeMetric === "not_a_lead"} onClick={() => applyMetricFilter("not_a_lead")} icon={<UserX className="size-5" />} /><MetricCard label="Conversion rate" definition="Deal ÷ (Deal + Lost) × 100%. Pending, Ditindaklanjuti, dan Not a Lead tidak dihitung." value={`${metrics.rate}%`} tone="green" active={activeMetric === "conversion_rate"} onClick={() => applyMetricFilter("converted", "conversion_rate")} icon={<ArrowUpRight className="size-5" />} />
+      <section aria-label="Ringkasan performa" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9">
+        <MetricCard label="Total" definition="Semua conversation pada rentang tanggal yang dipilih, termasuk seluruh status." value={dateFiltered.length} active={activeMetric === "active"} onClick={() => applyMetricFilter("active")} icon={<UsersRound className="size-5" />} />
+        {statuses.map((status) => {
+          const { definition, icon: Icon } = statusMetrics[status];
+          return <MetricCard key={status} label={labels.status[status]} definition={definition} value={metrics.counts.get(status) ?? 0} active={activeMetric === status} onClick={() => applyMetricFilter(status)} icon={<Icon className="size-5" />} />;
+        })}
+        <MetricCard label="Conversion rate" definition="Deal ÷ (Deal + Lost) × 100%. Perhitungan memakai hasil Deal dan Lost." value={`${metrics.rate}%`} tone="green" active={activeMetric === "conversion_rate"} onClick={() => applyMetricFilter("converted", "conversion_rate")} icon={<ArrowUpRight className="size-5" />} />
       </section>
 
       <section ref={listRef} className="mt-6 scroll-mt-4 rounded-2xl border border-slate-200 bg-white shadow-[0_1px_3px_rgb(15_23_42/5%)]">

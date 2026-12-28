@@ -43,6 +43,9 @@ describe("aturan sinkronisasi status", () => {
     expect(resolveStatusAfterSync("not_a_lead", oldDate, newerDate, "customer")).toBe("not_a_lead");
   });
   it("mempertahankan actioned untuk pesan CS", () => { expect(resolveStatusAfterSync("actioned", oldDate, newerDate, "cs")).toBe("actioned"); });
+  it.each(["postponed", "pending_payment"] as const)("mempertahankan %s saat customer mengirim pesan baru", (status) => {
+    expect(resolveStatusAfterSync(status, oldDate, newerDate, "customer")).toBe(status);
+  });
 });
 
 describe("status manual", () => {
@@ -50,5 +53,8 @@ describe("status manual", () => {
     expect(statusSchema.safeParse({ status: "converted" }).success).toBe(true);
     expect(statusSchema.safeParse({ status: "not_a_lead" }).success).toBe(true);
     expect(statusSchema.safeParse({ status: "paid" }).success).toBe(false);
+  });
+  it.each(["postponed", "pending_payment"] as const)("menerima %s tanpa alasan Lost", (status) => {
+    expect(statusSchema.parse({ status })).toEqual({ status });
   });
 });

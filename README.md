@@ -4,14 +4,14 @@ Dashboard internal untuk memprioritaskan conversation akuisisi dari hasil analis
 
 ## Fitur MVP
 
-- metrik total, pending, ditindaklanjuti, converted, closed, not a lead, dan conversion rate yang mengikuti filter tanggal serta dapat diklik sebagai shortcut filter status;
+- metrik total, tiap status, dan conversion rate yang mengikuti filter tanggal serta dapat diklik sebagai shortcut filter status;
 - daftar conversation dengan sorting prioritas lalu waktu pesan terbaru;
 - pencarian nama/ID serta filter status, priority, stage, pengirim, dan rentang tanggal mulai conversation (`created_at`);
 - update status dengan konfirmasi untuk `converted`, `closed`, dan `not_a_lead`;
 - alasan wajib saat mengubah status ke Lost, dengan keterangan tertulis untuk Other Reasons;
 - perubahan status manual mengirim webhook ke n8n setelah tersimpan;
 - endpoint ingest n8n dengan Bearer token, validasi Zod, dan upsert idempoten;
-- status manual tidak ditimpa sinkronisasi; `actioned` kembali ke `pending` hanya untuk pesan customer yang lebih baru;
+- sinkronisasi mempertahankan pilihan status manual, termasuk Postponed dan Pending Payment. In Progress kembali ke Pending saat ada pesan customer yang lebih baru;
 - login internal berbasis environment variable dan signed HTTP-only cookie;
 - 12 data contoh sintetis.
 
@@ -113,6 +113,8 @@ Siapkan Webhook node di n8n dengan method `POST`, lalu isi URL production-nya pa
 ```
 
 Kode status tetap memakai nilai internal (`converted` untuk Deal, `closed` untuk Lost). Permintaan webhook dibatasi 5 detik. Jika URL belum diatur atau n8n gagal menerima request, status tetap tersimpan dan dashboard menampilkan peringatan. Tidak ada pengiriman ulang otomatis.
+
+Filter Lead aktif mencakup Pending (`pending`), In Progress (`actioned`), Postponed (`postponed`), dan Pending Payment (`pending_payment`).
 
 Saat status berubah ke Lost, webhook juga mengirim `lost_reason` dan `lost_reason_detail`. Kode alasan yang tersedia adalah `no_initial_response`, `no_further_response`, `price_objection`, dan `other_reasons`. `lost_reason_detail` berisi teks untuk Other Reasons dan bernilai `null` untuk kategori lain.
 

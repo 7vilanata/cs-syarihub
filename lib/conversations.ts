@@ -25,11 +25,16 @@ export const ingestSchema = z.object({
 
 export const statusSchema = z.object({
   status: z.enum(statuses),
+  purchase_value: z.number().int().positive().safe().optional(),
   lost_reason: z.enum(lostReasons).optional(),
   lost_reason_detail: z.string().trim().max(lostReasonDetailMaxLength, {
     message: `Keterangan alasan maksimal ${lostReasonDetailMaxLength} karakter.`,
   }).optional(),
 }).strict().superRefine((payload, ctx) => {
+  if (payload.status !== "converted" && payload.purchase_value !== undefined) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["purchase_value"], message: "Nominal pembayaran hanya berlaku untuk status Deal." });
+  }
+
   if (payload.status === "closed" && !payload.lost_reason) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lost_reason"], message: "Pilih alasan Lost." });
   } else if (payload.status !== "closed" && payload.lost_reason !== undefined) {

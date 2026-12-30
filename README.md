@@ -51,10 +51,21 @@ npm run db:seed
 | `SESSION_SECRET` | Secret minimal 32 karakter untuk menandatangani cookie |
 | `N8N_INGEST_TOKEN` | Token terpisah untuk request ingest n8n |
 | `N8N_STATUS_WEBHOOK_URL` | URL webhook n8n untuk menerima perubahan status dari dashboard |
+| `META_CAPI_DATASET_ID` | Dataset ID dari Meta Events Manager |
+| `META_CAPI_ACCESS_TOKEN` | Access token Conversions API untuk dataset tersebut |
+| `META_CAPI_TEST_EVENT_CODE` | Kode opsional dari tab Test Events untuk menguji pengiriman |
 | `TWENTY_API_URL` | Base URL Twenty. Nilai bawaan `https://leads.syarihub.id` |
 | `TWENTY_API_KEY` | API key server dengan izin baca objek Tasks dan field Title, Due Date, dan Status |
 
 Jangan commit file `.env` atau memasukkan token ingest ke kode/browser.
+
+## Meta Conversions API
+
+Isi `META_CAPI_DATASET_ID` dan `META_CAPI_ACCESS_TOKEN` di environment server untuk mengaktifkan pengiriman. Saat CS mengonfirmasi perubahan ke Deal, masukkan nominal pembayaran terverifikasi dalam rupiah. API status menerima nominal sebagai `purchase_value`, berupa bilangan bulat positif.
+
+Setelah status tersimpan, server mengirim `Purchase` dengan sumber `chat`, mata uang `IDR`, dan nomor pelanggan yang di-hash dengan SHA-256. Gunakan kode negara pada nomor internasional. Nomor lokal yang dimulai dengan 0 dianggap nomor Indonesia. Setiap percakapan memakai `event_id` yang sama untuk Purchase, dengan asumsi satu pembayaran per percakapan.
+
+Untuk verifikasi, isi `META_CAPI_TEST_EVENT_CODE`, ubah percakapan uji ke Deal, lalu cek event `Purchase` di Test Events. Hapus kode uji setelah verifikasi. Jika nomor pelanggan tidak tersedia atau pengiriman gagal, dashboard menampilkan peringatan dan status Deal tetap tersimpan. Pengiriman gagal tidak diulang otomatis.
 
 ## Laporan CRM
 

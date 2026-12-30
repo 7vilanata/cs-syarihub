@@ -3,6 +3,7 @@ import { PATCH } from "./route";
 import { isAuthenticated } from "@/lib/auth";
 import { updateConversationStatus, type StatusUpdate } from "@/lib/conversations";
 import { sendStatusWebhook } from "@/lib/status-webhook";
+import { getMetaPurchaseConfig, sendMetaPurchase } from "@/lib/meta-purchase";
 
 vi.mock("@/lib/auth", () => ({ isAuthenticated: vi.fn() }));
 vi.mock(import("@/lib/conversations"), async (importOriginal) => ({
@@ -10,6 +11,7 @@ vi.mock(import("@/lib/conversations"), async (importOriginal) => ({
   updateConversationStatus: vi.fn(),
 }));
 vi.mock("@/lib/status-webhook", () => ({ sendStatusWebhook: vi.fn() }));
+vi.mock("@/lib/meta-purchase", () => ({ getMetaPurchaseConfig: vi.fn(), sendMetaPurchase: vi.fn() }));
 
 const request = (body: unknown = { status: "converted" }) => new Request("http://localhost/api/conversations/lead-1/status", {
   method: "PATCH",
@@ -30,13 +32,16 @@ describe("PATCH status webhook", () => {
     vi.mocked(isAuthenticated).mockResolvedValue(true);
     vi.mocked(updateConversationStatus).mockResolvedValue(update);
     vi.mocked(sendStatusWebhook).mockResolvedValue("sent");
+    vi.mocked(getMetaPurchaseConfig).mockReturnValue(null);
+    vi.mocked(sendMetaPurchase).mockResolvedValue("sent");
   });
 
   it("mengirim webhook setelah status berubah", async () => {
     const response = await PATCH(request(), context);
     expect(response.status).toBe(200);
     expect(sendStatusWebhook).toHaveBeenCalledExactlyOnceWith(update);
-    expect(await response.json()).toMatchObject({ success: true, changed: true, webhook: "sent" });
+    expect(sendMetaPurchase).not.toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({ success: true, changed: true, webhook: "sent", meta_purchase: null });
   });
 
   it("tidak mengirim webhook bila status sama", async () => {
@@ -44,6 +49,48 @@ describe("PATCH status webhook", () => {
     const response = await PATCH(request(), context);
     expect(sendStatusWebhook).not.toHaveBeenCalled();
     expect(await response.json()).toMatchObject({ success: true, changed: false, webhook: null });
+  });
+
+  describe("Meta Purchase aktif", () => {
+    const config = { datasetId: "123", accessToken: "test", testEventCode: undefined };
+    const deal = { status: "converted", purchase_value: 150000 };
+
+    beforeEach(() => vi.mocked(getMetaPurchaseConfig).mockReturnValue(config));
+
+    it("mengirim Purchase setelah perubahan ke Deal tersimpan", async () => {
+      const response = await PATCH(request(deal), context);
+      expect(sendMetaPurchase).toHaveBeenCalledExactlyOnceWith(config, update, 150000);
+      expect(updateConversationStatus).toHaveBeenCalledBefore(vi.mocked(sendMetaPurchase));
+      expect(await response.json()).toMatchObject({ changed: true, meta_purchase: "sent" });
+    });
+
+    it("tidak mengirim Purchase ketika Deal dikirim ulang", async () => {
+      vi.mocked(updateConversationStatus).mockResolvedValue({ ...update, previous_status: "converted" });
+      const response = await PATCH(request(deal), context);
+      expect(sendMetaPurchase).not.toHaveBeenCalled();
+      expect(await response.json()).toMatchObject({ changed: false, meta_purchase: null });
+    });
+
+    it("tidak mengirim Purchase untuk status lain", async () => {
+      vi.mocked(updateConversationStatus).mockResolvedValue({ ...update, status: "actioned" });
+      const response = await PATCH(request({ status: "actioned" }), context);
+      expect(sendMetaPurchase).not.toHaveBeenCalled();
+      expect(await response.json()).toMatchObject({ changed: true, meta_purchase: null });
+    });
+
+    it.each([undefined, 0, 1.5, -1, "150000"])("menolak nominal Deal yang tidak valid (%s)", async (purchase_value) => {
+      const response = await PATCH(request({ ...deal, purchase_value }), context);
+      expect(response.status).toBe(422);
+      expect(updateConversationStatus).not.toHaveBeenCalled();
+      expect(sendMetaPurchase).not.toHaveBeenCalled();
+    });
+
+    it("melaporkan kegagalan pengiriman Purchase dengan status Deal tersimpan", async () => {
+      vi.mocked(sendMetaPurchase).mockResolvedValue("failed");
+      const response = await PATCH(request(deal), context);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ success: true, webhook: "sent", meta_purchase: "failed" });
+    });
   });
 
   it("melaporkan kegagalan webhook tanpa membatalkan status tersimpan", async () => {

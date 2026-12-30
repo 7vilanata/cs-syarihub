@@ -7,6 +7,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Download, FilterX, Phone, Sear
 import { toast } from "sonner";
 import { activeStatuses, lostReasonDetailMaxLength, lostReasons, type Conversation, type ConversationStatus, type LastMessageSender, type LostReason, type Priority } from "@/db/schema";
 import type { StatusChange, StatusUpdate } from "@/lib/conversations";
+import type { MetaPurchaseResult } from "@/lib/meta-purchase";
 import { buildConversationCsv } from "@/lib/conversation-csv";
 import { conversationLabels as labels } from "@/lib/conversation-labels";
 import { calculateConversionRate, isWithinDateRange } from "@/lib/metrics";
@@ -101,7 +102,7 @@ function MetricCard({ label, value, definition, color, accent = false, active, o
   </Tooltip>;
 }
 
-export function Dashboard({ initialConversations }: { initialConversations: Conversation[] }) {
+export function Dashboard({ initialConversations, metaPurchaseEnabled }: { initialConversations: Conversation[]; metaPurchaseEnabled: boolean }) {
   const [conversations, setConversations] = useState(initialConversations);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("active"); const [priority, setPriority] = useState("all");
@@ -113,6 +114,7 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
   const [confirmation, setConfirmation] = useState<{ conversation: Conversation; status: ConversationStatus } | null>(null);
   const [lostReason, setLostReason] = useState<LostReason>();
   const [lostReasonDetail, setLostReasonDetail] = useState("");
+  const [purchaseValue, setPurchaseValue] = useState("");
   const listRef = useRef<HTMLElement>(null);
 
   const dateFiltered = useMemo(() => conversations.filter((item) => isWithinDateRange(item.created_at, from, to)), [conversations, from, to]);
@@ -178,7 +180,7 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change),
       });
       const body = await response.json() as
-        | { success: true; conversation: StatusUpdate; webhook: "sent" | "not_configured" | "failed" | null }
+        | { success: true; conversation: StatusUpdate; webhook: "sent" | "not_configured" | "failed" | null; meta_purchase: MetaPurchaseResult | null }
         | { success: false; error: string };
       if (!response.ok || !body.success) throw new Error(body.success ? "Gagal menyimpan status." : body.error);
       const { status, lost_reason, lost_reason_detail } = body.conversation;
@@ -186,7 +188,13 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
       setConfirmation(null);
       if (body.webhook === "failed") toast.warning("Status tersimpan, tetapi webhook n8n gagal dikirim.");
       else if (body.webhook === "not_configured") toast.warning("Status tersimpan, tetapi URL webhook n8n belum diatur.");
-      else toast.success(`Status ${conversation.contact_name ?? conversation.conversation_id} diperbarui.`);
+      if (body.meta_purchase === "failed") toast.warning("Status Deal tersimpan, tetapi pengiriman Purchase ke Meta gagal.");
+      else if (body.meta_purchase === "missing_phone") toast.warning("Status Deal tersimpan, tetapi Purchase memerlukan nomor telepon yang valid.");
+      else if (body.webhook !== "failed" && body.webhook !== "not_configured") {
+        toast.success(body.meta_purchase === "sent"
+          ? "Status Deal tersimpan dan Purchase diterima Meta."
+          : `Status ${conversation.contact_name ?? conversation.conversation_id} diperbarui.`);
+      }
     } catch (error) { toast.error(error instanceof Error ? error.message : "Status gagal disimpan."); }
     finally { setSavingId(null); }
   }
@@ -196,6 +204,7 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
     if (finalStatuses.some((status) => status === nextStatus)) {
       setLostReason(undefined);
       setLostReasonDetail("");
+      setPurchaseValue("");
       setConfirmation({ conversation, status: nextStatus });
     } else {
       void persistStatus(conversation, { status: nextStatus });
@@ -203,7 +212,9 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
   }
 
   const isLostConfirmation = confirmation?.status === "closed";
-  const canConfirm = !savingId && (!isLostConfirmation || Boolean(lostReason && (
+  const requiresPurchaseValue = metaPurchaseEnabled && confirmation?.status === "converted";
+  const amount = Number(purchaseValue);
+  const canConfirm = !savingId && (!requiresPurchaseValue || (Number.isSafeInteger(amount) && amount > 0)) && (!isLostConfirmation || Boolean(lostReason && (
     lostReason !== "other_reasons" || lostReasonDetail.trim()
   )));
 
@@ -288,6 +299,7 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
           event.preventDefault();
           if (!confirmation || !canConfirm) return;
           const change: StatusChange = { status: confirmation.status };
+          if (requiresPurchaseValue) change.purchase_value = amount;
           if (isLostConfirmation) {
             change.lost_reason = lostReason;
             if (lostReason === "other_reasons") change.lost_reason_detail = lostReasonDetail.trim();
@@ -307,6 +319,11 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
               <Textarea value={lostReasonDetail} onChange={(event) => setLostReasonDetail(event.target.value)} required maxLength={lostReasonDetailMaxLength} disabled={Boolean(savingId)} />
             </label>}
           </>}
+          {requiresPurchaseValue && <label className="grid gap-2 text-sm font-medium">
+            Nominal pembayaran (IDR)
+            <Input type="number" inputMode="numeric" min={1} step={1} required value={purchaseValue}
+              onChange={(event) => setPurchaseValue(event.target.value)} disabled={Boolean(savingId)} />
+          </label>}
           <AlertDialogFooter>
             <AlertDialogCancel type="button" disabled={Boolean(savingId)}>Batal</AlertDialogCancel>
             <Button type="submit" disabled={!canConfirm}>{savingId ? "Menyimpan…" : "Ya, ubah status"}</Button>

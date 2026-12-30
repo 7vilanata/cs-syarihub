@@ -65,7 +65,9 @@ Isi `META_CAPI_DATASET_ID` dan `META_CAPI_ACCESS_TOKEN` di environment server un
 
 Setelah status tersimpan, server mengirim `Purchase` dengan sumber `chat`, mata uang `IDR`, dan nomor pelanggan yang di-hash dengan SHA-256. Gunakan kode negara pada nomor internasional. Nomor lokal yang dimulai dengan 0 dianggap nomor Indonesia. Setiap percakapan memakai `event_id` yang sama untuk Purchase, dengan asumsi satu pembayaran per percakapan.
 
-Untuk verifikasi, isi `META_CAPI_TEST_EVENT_CODE`, ubah percakapan uji ke Deal, lalu cek event `Purchase` di Test Events. Hapus kode uji setelah verifikasi. Jika nomor pelanggan tidak tersedia atau pengiriman gagal, dashboard menampilkan peringatan dan status Deal tetap tersimpan. Pengiriman gagal tidak diulang otomatis.
+Untuk verifikasi di kanal Website dalam Test Events, isi `META_CAPI_TEST_EVENT_CODE` dan buat percakapan sintetis dengan ID berawalan `CAPI-WEB-TEST-` dan nomor fiktif `+12025550100`. Ubah statusnya ke Deal dari dashboard. Event uji ini memakai sumber `website`, URL `https://syarihub.id/`, dan user agent browser penguji. Pengiriman lain memakai sumber `chat`. Hapus kode uji setelah verifikasi.
+
+Jika nomor pelanggan tidak tersedia atau pengiriman gagal, dashboard menampilkan peringatan dan status Deal tetap tersimpan. Pengiriman gagal tidak diulang otomatis.
 
 ## Laporan CRM
 

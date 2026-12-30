@@ -15,7 +15,7 @@ vi.mock("@/lib/meta-purchase", () => ({ getMetaPurchaseConfig: vi.fn(), sendMeta
 
 const request = (body: unknown = { status: "converted" }) => new Request("http://localhost/api/conversations/lead-1/status", {
   method: "PATCH",
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", "User-Agent": "Test browser" },
   body: JSON.stringify(body),
 });
 const context = { params: Promise.resolve({ id: "lead-1" }) };
@@ -59,7 +59,7 @@ describe("PATCH status webhook", () => {
 
     it("mengirim Purchase setelah perubahan ke Deal tersimpan", async () => {
       const response = await PATCH(request(deal), context);
-      expect(sendMetaPurchase).toHaveBeenCalledExactlyOnceWith(config, update, 150000);
+      expect(sendMetaPurchase).toHaveBeenCalledExactlyOnceWith(config, update, 150000, "Test browser");
       expect(updateConversationStatus).toHaveBeenCalledBefore(vi.mocked(sendMetaPurchase));
       expect(await response.json()).toMatchObject({ changed: true, meta_purchase: "sent" });
     });

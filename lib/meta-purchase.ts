@@ -22,9 +22,15 @@ export async function sendMetaPurchase(
   config: NonNullable<ReturnType<typeof getMetaPurchaseConfig>>,
   update: StatusUpdate,
   value: number,
+  userAgent: string | null = null,
 ): Promise<MetaPurchaseResult> {
   const phone = normalizePhone(update.contact_phone);
   if (!phone) return "missing_phone";
+
+  const isSyntheticWebsiteTest = Boolean(
+    config.testEventCode && update.conversation_id.startsWith("CAPI-WEB-TEST-") && phone === "12025550100",
+  );
+  if (isSyntheticWebsiteTest && !userAgent) return "failed";
 
   try {
     const response = await fetch(`https://graph.facebook.com/v25.0/${encodeURIComponent(config.datasetId)}/events`, {
@@ -38,8 +44,12 @@ export async function sendMetaPurchase(
           event_name: "Purchase",
           event_time: Math.floor(Date.now() / 1000),
           event_id: `cs-purchase-${update.id}`,
-          action_source: "chat",
-          user_data: { ph: [createHash("sha256").update(phone).digest("hex")] },
+          action_source: isSyntheticWebsiteTest ? "website" : "chat",
+          ...(isSyntheticWebsiteTest && { event_source_url: "https://syarihub.id/" }),
+          user_data: {
+            ph: [createHash("sha256").update(phone).digest("hex")],
+            ...(isSyntheticWebsiteTest && { client_user_agent: userAgent }),
+          },
           custom_data: { value, currency: "IDR" },
         }],
         ...(config.testEventCode && { test_event_code: config.testEventCode }),

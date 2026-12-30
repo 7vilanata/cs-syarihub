@@ -31,7 +31,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const [webhook, meta_purchase] = await Promise.all([
       changed ? sendStatusWebhook(updated) : null,
       changed && updated.status === "converted" && metaConfig && purchaseValue !== undefined
-        ? sendMetaPurchase(metaConfig, updated, purchaseValue) : null,
+        ? sendMetaPurchase(metaConfig, updated, purchaseValue, request.headers.get("user-agent")) : null,
     ]);
     return NextResponse.json({ success: true, conversation: updated, changed, webhook, meta_purchase });
   } catch {

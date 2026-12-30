@@ -1,10 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
-import { ArrowUpRight, ChartNoAxesColumn, ChevronLeft, ChevronRight, Download, FilterX, LogOut, MessageCircleMore, Phone, Search } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Download, FilterX, Phone, Search } from "lucide-react";
 import { toast } from "sonner";
 import { activeStatuses, lostReasonDetailMaxLength, lostReasons, type Conversation, type ConversationStatus, type LastMessageSender, type LostReason, type Priority } from "@/db/schema";
 import type { StatusChange, StatusUpdate } from "@/lib/conversations";
@@ -213,18 +212,8 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
     return <MetricCard key={status} label={labels.status[status]} definition={definition} color={color} value={metrics.counts.get(status) ?? 0} active={activeMetric === status} onClick={() => applyMetricFilter(status)} />;
   }
 
-  return <div className="min-h-screen bg-[#f4f7f7] text-slate-900">
-    <header className="border-b border-slate-200 bg-[#0d4744] text-white"><div className="mx-auto flex max-w-[1600px] items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-      <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-white/12"><MessageCircleMore className="size-5" /></span><div><p className="text-base font-black leading-5">Syarihub</p><p className="text-xs text-teal-100">CS Conversion</p></div></div>
-      <div className="flex items-center gap-2">
-        <Link href="/report" className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-white/90 hover:bg-white/10">
-          <ChartNoAxesColumn className="size-4" /> Laporan
-        </Link>
-        <form action="/api/auth/logout" method="post"><button aria-label="Keluar" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/20 px-3 text-sm font-semibold text-white/90 hover:bg-white/10"><LogOut className="size-4" /><span className="hidden sm:inline">Keluar</span></button></form>
-      </div>
-    </div></header>
-
-    <main className="mx-auto max-w-[1600px] px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6">
+  return <>
+    <main className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6">
       <section aria-label="Ringkasan performa" className="grid gap-3 xl:grid-cols-[5fr_4fr]">
         <TooltipProvider delayDuration={300}>
           <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:px-4">
@@ -326,7 +315,7 @@ export function Dashboard({ initialConversations }: { initialConversations: Conv
       </AlertDialogContent>
     </AlertDialog>
     <Toaster richColors position="top-right" />
-  </div>;
+  </>;
 }
 
 function Pagination({ currentPage, totalPages, pageSize, start, end, total, onPageChange, onPageSizeChange }: { currentPage: number; totalPages: number; pageSize: number; start: number; end: number; total: number; onPageChange: (page: number) => void; onPageSizeChange: (size: number) => void }) {

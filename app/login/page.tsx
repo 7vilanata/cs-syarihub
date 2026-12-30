@@ -12,7 +12,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="w-full max-w-md rounded-3xl border border-white/15 bg-white p-7 shadow-2xl sm:p-9">
         <div className="mb-8 flex items-center gap-3">
           <span className="grid size-11 place-items-center rounded-2xl bg-teal-700 text-white"><MessageCircleMore /></span>
-          <div><p className="font-bold text-slate-900">Syarihub</p><p className="text-sm text-slate-500">CS Conversion</p></div>
+          <p className="font-bold text-slate-900">CS Syarihub</p>
         </div>
         <div className="mb-6">
           <div className="mb-3 grid size-10 place-items-center rounded-full bg-teal-50 text-teal-700"><LockKeyhole className="size-5" /></div>

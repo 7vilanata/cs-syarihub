@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, ChartNoAxesColumn } from "lucide-react";
+import { CsHeader } from "@/components/cs-header";
 import { isAuthenticated } from "@/lib/auth";
 import { getTaskReport, reportDay, reportErrors, TaskReportError, taskReports } from "@/lib/twenty-report";
 
-export const metadata: Metadata = { title: "Laporan CRM | Syarihub" };
+export const metadata: Metadata = { title: "Laporan CRM" };
 export const dynamic = "force-dynamic";
 
 const monthLabel = new Intl.DateTimeFormat("id-ID", { month: "long", timeZone: "UTC" });
@@ -43,22 +43,9 @@ export default async function ReportPage({ searchParams }: {
 
   return (
     <div className="min-h-screen bg-[#f4f7f7] text-slate-900">
-      <header className="border-b border-slate-200 bg-[#0d4744] text-white">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <span className="grid size-10 place-items-center rounded-xl bg-white/12"><ChartNoAxesColumn className="size-5" /></span>
-            <div>
-              <p className="text-base font-black leading-5">Syarihub</p>
-              <p className="text-xs text-teal-100">Laporan CRM</p>
-            </div>
-          </div>
-          <Link href="/" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/20 px-3 text-sm font-semibold hover:bg-white/10">
-            <ArrowLeft className="size-4" /> Dashboard CS
-          </Link>
-        </div>
-      </header>
+      <CsHeader activePage="/report" />
 
-      <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8">
         <h1 className="text-2xl font-bold tracking-tight">Laporan task CRM</h1>
         <p className="mt-1 text-sm text-slate-600">Rekap berdasarkan tanggal jatuh tempo (WIB). Sisa Task menghitung task yang belum berstatus Done.</p>
 
@@ -123,9 +110,9 @@ export default async function ReportPage({ searchParams }: {
             <table className="w-full text-sm" aria-labelledby="report-title">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
-                  <th scope="col" className="px-4 py-2.5 text-left font-semibold">{monthly ? "Bulan" : "Tanggal"}</th>
-                  <th scope="col" className="px-4 py-2.5 text-right font-semibold">Sisa Task</th>
-                  <th scope="col" className="px-4 py-2.5 text-right font-semibold">Total Task</th>
+                  <th scope="col" className="w-1/2 px-4 py-2.5 text-left font-semibold">{monthly ? "Bulan" : "Tanggal"}</th>
+                  <th scope="col" className="w-1/4 px-4 py-2.5 text-right font-semibold">Sisa Task</th>
+                  <th scope="col" className="w-1/4 px-4 py-2.5 text-right font-semibold">Total Task</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -134,7 +121,11 @@ export default async function ReportPage({ searchParams }: {
                     <th scope="row" className="px-4 py-2.5 text-left font-medium">
                       {monthly ? monthLabel.format(new Date(`${date}-01T00:00:00Z`)) : dateLabel.format(new Date(`${date}T00:00:00Z`))}
                     </th>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{numberLabel.format(remaining)}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      <span className={remaining > 0 ? "-mr-2 rounded-md bg-red-50 px-2 py-0.5 font-semibold text-red-800 ring-1 ring-red-200 ring-inset" : undefined}>
+                        {numberLabel.format(remaining)}
+                      </span>
+                    </td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{numberLabel.format(total)}</td>
                   </tr>
                 ))}

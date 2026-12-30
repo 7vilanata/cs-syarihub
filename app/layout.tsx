@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Syarihub — CS Conversion",
+  title: { default: "CS Syarihub", template: "%s | CS Syarihub" },
   description: "Dashboard kerja internal untuk memprioritaskan conversation hingga pembayaran.",
   icons: {
     icon: "/favicon.svg",

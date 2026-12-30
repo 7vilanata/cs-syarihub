@@ -51,8 +51,16 @@ npm run db:seed
 | `SESSION_SECRET` | Secret minimal 32 karakter untuk menandatangani cookie |
 | `N8N_INGEST_TOKEN` | Token terpisah untuk request ingest n8n |
 | `N8N_STATUS_WEBHOOK_URL` | URL webhook n8n untuk menerima perubahan status dari dashboard |
+| `TWENTY_API_URL` | Base URL Twenty. Nilai bawaan `https://leads.syarihub.id` |
+| `TWENTY_API_KEY` | API key server dengan izin baca objek Tasks dan field Title, Due Date, dan Status |
 
 Jangan commit file `.env` atau memasukkan token ingest ke kode/browser.
+
+## Laporan CRM
+
+`/report` mengambil data langsung dari `GET /rest/tasks` Twenty. Simpan `TWENTY_API_KEY` di environment server. Kategori Conversion, Retention, dan Kelas Ngajiku mengikuti filter judul `C -`, `R -`, dan `K -` dari view Tasks di Twenty.
+
+Rekap mengelompokkan `dueAt` ke tanggal atau bulan kalender WIB. `Total Task` menghitung semua task pada periode tersebut. `Sisa Task` menghitung task dengan status selain `DONE`. Agregat disimpan selama lima menit sebelum revalidasi.
 
 ## Endpoint n8n
 
